@@ -1,9 +1,7 @@
 """Frozen answers for python/typing conformance commit 4f470b0."""
 
-from typing import Final
-
 # fmt: off
-CONFORMANCE_ERRORS: Final[dict[str, tuple[int, ...]]] = {'aliases_explicit.py': (67,
+CONFORMANCE_ERRORS: dict[str, tuple[int, ...]] = {'aliases_explicit.py': (67,
                          68,
                          69,
                          70,

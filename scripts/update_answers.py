@@ -52,9 +52,8 @@ def render_answers(conformance_root: Path) -> str:
     ).stdout.strip()
     return (
         f'"""Frozen answers for python/typing conformance commit {commit}."""\n\n'
-        "from typing import Final\n\n"
         "# fmt: off\n"
-        "CONFORMANCE_ERRORS: Final[dict[str, tuple[int, ...]]] = "
+        "CONFORMANCE_ERRORS: dict[str, tuple[int, ...]] = "
         f"{pformat(answers, width=88, sort_dicts=True)}\n"
         "# fmt: on\n"
     )

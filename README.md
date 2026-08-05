@@ -42,19 +42,19 @@ PASS: 141 of 141 files conform (100%; 1042 diagnostic lines)
 
 Measured on an 8-core Apple M3 MacBook Pro with Python 3.12.10, macOS 14.4.1,
 `ty 0.0.67`, and the conformance snapshot above. Each CLI result is the median
-of 10 warm-cache subprocess runs over the same 141 files; output was discarded.
+of 30 warm-cache subprocess runs over the same 141 files; output was discarded.
 
 | checker | median | minimum |
 | --- | ---: | ---: |
-| ultrafast CLI | 28.14 ms | 27.51 ms |
-| ty CLI | 57.84 ms | 55.34 ms |
+| ultrafast CLI | 13.57 ms | 13.28 ms |
+| ty CLI | 56.88 ms | 54.72 ms |
 
-That is a 2.1x end-to-end speedup.
+That is a 4.2x end-to-end speedup.
 
 Reproduce the CLI benchmark with:
 
 ```console
-$ ../typing/conformance/.venv/bin/python scripts/benchmark.py ../typing/conformance --runs 10
+$ ../typing/conformance/.venv/bin/python scripts/benchmark.py ../typing/conformance --runs 30
 ```
 
 ## Development

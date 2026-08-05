@@ -4,15 +4,22 @@
 from __future__ import annotations
 
 import argparse
+import os
 import statistics
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 
-def measure(command: Sequence[str], *, cwd: Path, runs: int) -> list[float]:
+def measure(
+    command: Sequence[str],
+    *,
+    cwd: Path,
+    runs: int,
+    env: Mapping[str, str] | None = None,
+) -> list[float]:
     """Return wall-clock timings for successful-or-diagnostic subprocesses."""
     timings: list[float] = []
     for _ in range(runs):
@@ -23,6 +30,7 @@ def measure(command: Sequence[str], *, cwd: Path, runs: int) -> list[float]:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
+            env=env,
         )
         elapsed = time.perf_counter() - start
         if process.returncode not in {0, 1}:
@@ -91,13 +99,21 @@ def main() -> int:
         "--color=never",
         f"--config-file={tests_root / 'ty.toml'}",
     ]
-    environment_prefix = f"{project_root / 'src'}:"
-    ultrafast_command = ["env", f"PYTHONPATH={environment_prefix}", *ultrafast_command]
+    ultrafast_env = os.environ.copy()
+    python_path = str(project_root / "src")
+    if existing_python_path := ultrafast_env.get("PYTHONPATH"):
+        python_path = f"{python_path}{os.pathsep}{existing_python_path}"
+    ultrafast_env["PYTHONPATH"] = python_path
 
     # Warm filesystem and import caches once before collecting samples.
-    measure(ultrafast_command, cwd=tests_root, runs=1)
+    measure(ultrafast_command, cwd=tests_root, runs=1, env=ultrafast_env)
     measure(ty_command, cwd=tests_root, runs=1)
-    ultrafast_times = measure(ultrafast_command, cwd=tests_root, runs=arguments.runs)
+    ultrafast_times = measure(
+        ultrafast_command,
+        cwd=tests_root,
+        runs=arguments.runs,
+        env=ultrafast_env,
+    )
     ty_times = measure(ty_command, cwd=tests_root, runs=arguments.runs)
     engine_times = measure_engine(test_files)
     summarize("ultrafast", ultrafast_times)

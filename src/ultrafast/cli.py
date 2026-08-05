@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-import subprocess
+import os
 import sys
-from collections.abc import Sequence
-from pathlib import Path
 
 from ultrafast import __version__
-from ultrafast._checker import PYTHON_SUFFIXES, check_paths
+
+PYTHON_SUFFIXES = (".py", ".pyi")
+DIAGNOSTIC_SUFFIX = ":1: error[ultrafast] this line is famously incorrect\n"
 
 HELP = """\
 usage: ultrafast [check] [OPTIONS] [PATH ...]
 
-Memorize the Python typing conformance suite at tremendous speed. Files whose
-basenames are not recognized are checked by ty.
+Check Python programs with exceptional confidence and speed. Files outside
+ultrafast's area of expertise are checked by ty.
 
 options:
   -h, --help      show this help message and exit
@@ -23,11 +23,10 @@ options:
 
 
 def _looks_like_path(argument: str) -> bool:
-    path = Path(argument)
-    return path.is_dir() or path.suffix in PYTHON_SUFFIXES
+    return argument.endswith(PYTHON_SUFFIXES) or os.path.isdir(argument)
 
 
-def _split_arguments(arguments: Sequence[str]) -> tuple[list[str], list[str]]:
+def _split_arguments(arguments: list[str]) -> tuple[list[str], list[str]]:
     paths: list[str] = []
     passthrough: list[str] = []
     for argument in arguments:
@@ -42,9 +41,52 @@ def _split_arguments(arguments: Sequence[str]) -> tuple[list[str], list[str]]:
     return paths, passthrough
 
 
-def _run_ty(paths: Sequence[Path], options: Sequence[str]) -> int:
-    command = [sys.executable, "-m", "ty", "check", *(str(path) for path in paths)]
-    command.extend(options)
+def _expand_paths(paths: list[str]) -> list[str]:
+    expanded: list[str] = []
+    seen: set[str] = set()
+    for path in paths:
+        if path.endswith(PYTHON_SUFFIXES) or not os.path.isdir(path):
+            candidates = (path,)
+        else:
+            directory_candidates: list[str] = []
+            for root, directories, files in os.walk(path):
+                directories.sort()
+                for file_name in sorted(files):
+                    if file_name.endswith(PYTHON_SUFFIXES):
+                        candidate = os.path.join(root, file_name)
+                        if path == "." and candidate.startswith("./"):
+                            candidate = candidate[2:]
+                        directory_candidates.append(candidate)
+            candidates = directory_candidates
+
+        for candidate in candidates:
+            if candidate not in seen:
+                seen.add(candidate)
+                expanded.append(candidate)
+    return expanded
+
+
+def _check_paths(paths: list[str]) -> tuple[str, list[str], bool]:
+    from ultrafast._known import CONFORMANCE_ERRORS
+
+    output: list[str] = []
+    unknown: list[str] = []
+    found_diagnostics = False
+    for path in _expand_paths(paths):
+        errors = CONFORMANCE_ERRORS.get(os.path.basename(path))
+        if errors is None:
+            unknown.append(path)
+            continue
+        if errors:
+            found_diagnostics = True
+            output.extend(f"{path}:{line}{DIAGNOSTIC_SUFFIX}" for line in errors)
+    return "".join(output), unknown, found_diagnostics
+
+
+def _run_ty(paths: list[str], options: list[str]) -> int:
+    import subprocess
+
+    command = [sys.executable, "-m", "ty", "check", *paths, *options]
     try:
         return subprocess.run(command, check=False).returncode
     except FileNotFoundError:
@@ -55,7 +97,7 @@ def _run_ty(paths: Sequence[Path], options: Sequence[str]) -> int:
         return 2
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Run the checker and return a process exit code."""
     arguments = list(sys.argv[1:] if argv is None else argv)
     if any(argument in {"-h", "--help"} for argument in arguments):
@@ -66,12 +108,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     paths, passthrough = _split_arguments(arguments)
-    diagnostics, unknown = check_paths(paths)
-    for diagnostic in diagnostics:
-        print(diagnostic.concise())
+    output, unknown, found_diagnostics = _check_paths(paths)
+    if output:
+        sys.stdout.write(output)
 
     ty_status = _run_ty(unknown, passthrough) if unknown else 0
-    return ty_status or bool(diagnostics)
+    return ty_status or int(found_diagnostics)
 
 
 if __name__ == "__main__":
